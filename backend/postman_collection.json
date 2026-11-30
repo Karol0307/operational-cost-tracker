@@ -1,0 +1,111 @@
+{
+  "info": {
+    "name": "Operational Cost Tracker API",
+    "description": "Collection for testing REST API endpoints connected to MySQL (categories and operational cost/income records).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health Check",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:3000/api/health",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "3000",
+          "path": ["api", "health"]
+        }
+      }
+    },
+    {
+      "name": "Get All Categories",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:3000/api/categories",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "3000",
+          "path": ["api", "categories"]
+        }
+      }
+    },
+    {
+      "name": "Get All Operations (with JOIN)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:3000/api/operations",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "3000",
+          "path": ["api", "operations"]
+        }
+      }
+    },
+    {
+      "name": "Create Operation (Valid 201)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"season\": \"2026\",\n  \"type\": \"expense\",\n  \"title\": \"Test Diesel Refuel\",\n  \"category_id\": 2,\n  \"quantity\": 50,\n  \"unit\": \"l\",\n  \"unit_price\": 6.40,\n  \"operation_date\": \"2026-11-30\"\n}"
+        },
+        "url": {
+          "raw": "http://localhost:3000/api/operations",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "3000",
+          "path": ["api", "operations"]
+        }
+      }
+    },
+    {
+      "name": "Create Operation (400 Validation Error)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"season\": \"2026\",\n  \"type\": \"expense\",\n  \"title\": \"Invalid Quantity Test\",\n  \"category_id\": 2,\n  \"quantity\": -5,\n  \"unit\": \"l\",\n  \"unit_price\": 6.40,\n  \"operation_date\": \"2026-11-30\"\n}"
+        },
+        "url": {
+          "raw": "http://localhost:3000/api/operations",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "3000",
+          "path": ["api", "operations"]
+        }
+      }
+    },
+    {
+      "name": "Delete Operation by ID",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:3000/api/operations/6",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "3000",
+          "path": ["api", "operations", "6"]
+        }
+      }
+    }
+  ]
+}
