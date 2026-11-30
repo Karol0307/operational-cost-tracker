@@ -65,6 +65,81 @@ app.get('/api/operations', async (req, res) => {
     }
 });
 
+app.post('/api/operations', async (req, res) => {
+    try {
+        const { season, type, title, category_id, quantity, unit, unit_price, operation_date } = req.body;
+
+        if(!season || !['expense', 'income'].includes(type) || !title || !category_id || !operation_date) {
+            return res.status(400).json({ error: 'Missing or invalid required fields.' });
+        }
+
+        const qty = Number(quantity);
+        const price = Number(unit_price);
+
+        if(isNaN(qty) || qty <= 0 || isNaN(price) || price < 0){
+            return res.status(400).json({error: 'Quantity must be > 0 and unit price >= 0.' });
+        }
+
+        const totalAmount = Number((qty * price).toFixed(2));
+
+        const insertSql = `
+        INSERT INTO operations
+            (season, type, title, category_id, quantity, unit, unit_price, total_amount, operation_date)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `;
+
+        const [result] = await pool.query(insertSql, [
+            String(season).trim(),
+            type,
+            title.trim(),
+            Number(category_id),
+            qty,
+            (unit || 'pcs').trim(),
+            price,
+            totalAmount,
+            operation_date
+        ]);
+
+        const [createdRows] = await pool.query(
+            `SELECT
+             o.id, o.season, o.type, o.title, o.category_id, c.name as category_name, o.quantity, o.unit, o.unit_price, o.total_amount,
+             DATE_FORMAT(o.operation_date, '5Y-%m-%d') AS operation_date
+            FROM operations o
+            INNER JOIN categories c ON o.category_id = c.id
+            WHERE o.id = ?`,
+            [result.insertId]
+        );
+
+        res.status(201).json(createdRows[0]);
+    } catch(error) {
+        console.error('Error creating operation:', error.message);
+        res.status(500).json({ error: 'Failed to create operation' });
+    }
+});
+
+
+app.delete('/api/operations/:id', async (req, res) => {
+    try {
+        const operationId = Number(req.params.id);
+        if(isNaN(operationId)) {
+            return res.status(400).json( {error: 'Invalid operation ID' });
+        }
+
+        const [result] = await pool.query('DELETE FROM operations WHERE id = ?', [operationId]);
+
+
+        if(result.affectedRows === 0){
+            return res.status(404).json({ error: 'Operation not found' });
+        }
+
+        res.status(200).json({ message: 'Operation deleted succesfully', id: operationId});
+    } catch(error) {
+        console.error('Error deleting operation:', error.message);
+        res.status(500).json({ error: 'Failed to delete operation'});
+    }
+});
+
+
 
 app.listen(PORT, () => {
     console.log(`Backend running on http://localhost:${PORT}`);
