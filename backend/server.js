@@ -103,7 +103,7 @@ app.post('/api/operations', async (req, res) => {
         const [createdRows] = await pool.query(
             `SELECT
              o.id, o.season, o.type, o.title, o.category_id, c.name as category_name, o.quantity, o.unit, o.unit_price, o.total_amount,
-             DATE_FORMAT(o.operation_date, '5Y-%m-%d') AS operation_date
+             DATE_FORMAT(o.operation_date, '%Y-%m-%d') AS operation_date
             FROM operations o
             INNER JOIN categories c ON o.category_id = c.id
             WHERE o.id = ?`,
