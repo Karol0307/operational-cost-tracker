@@ -22,6 +22,11 @@ function App(){
   );
   const[submitting, setSubmitting] = useState(false);
 
+  const[filterSeason, setFilterSeason] = useState('ALL');
+  const [filterType, setFilterType] = useState('ALL');
+  const [filterCategory, setFilterCategory] = useState('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
+
 
   useEffect(() => {
     const loadData = async () => {
@@ -32,7 +37,7 @@ function App(){
         const catResponse = await fetch(`${API_URL}/categories`);
         const opResponse = await fetch(`${API_URL}/operations`);
 
-        if(!catResponse || !opResponse){
+        if(!catResponse.ok || !opResponse.ok){
           throw new Error('Failed to fetch data from the API server');
         }
 
@@ -61,8 +66,22 @@ function App(){
     return (qty * price).toFixed(2);
   }, [quantity, unitPrice]);
 
+  const filteredOperations = useMemo(() => {
+    return operations.filter((op) => {
+      const matchesSeason = filterSeason === 'ALL' || op.season === filterSeason;
+      const matchesType = filterType === 'ALL' || op.type === filterType;
+      const matchesCategory = filterCategory === 'ALL' || String(op.category_id) === filterCategory;
+      const matchesSearch = op.title
+      .toLowerCase()
+      .includes(searchQuery.trim().toLowerCase());
+
+      return matchesSeason && matchesType && matchesCategory && matchesSearch;
+    });
+  }, [operations, filterSeason, filterType, filterCategory, searchQuery]);
+
+
   const summary = useMemo(() => {
-    return operations.reduce(
+    return filteredOperations.reduce(
       (acc, item) => {
         const amount = Number(item.total_amount) || 0;
         const qty = Number(item.quantity) || 0;
@@ -78,7 +97,7 @@ function App(){
       },
       {totalIncome: 0, totalExpense: 0, netBalance: 0, totalQuantity: 0}
     );
-  }, [operations]);
+  }, [filteredOperations]);
 
 
   const handleAddOperation = async (e) => {
@@ -122,7 +141,33 @@ function App(){
     } finally {
       setSubmitting(false);
     }
-  }
+  };
+
+  const handleDeleteOperation = async (id) => {
+    try {
+      setError('');
+      const response = await fetch(`${API_URL}/operations/${id}`, {
+        method: 'DELETE'
+      });
+
+      if(!response.ok){
+        const data = await response.json();
+        throw new Error(data.error || 'Failed to delete operation.');
+      }
+
+      setOperations((prev) => prev.filter((op) => op.id !== id));
+    } catch(err){
+      console.error(err);
+      setError(err.message);
+    }
+  };
+
+  const resetFilters = () => {
+    setFilterSeason('ALL');
+    setFilterType('ALL');
+    setFilterCategory('ALL');
+    setSearchQuery('');
+  };
 
 
 
@@ -132,148 +177,251 @@ function App(){
 
 
   return(
-    <div style={{ maxWidth: '1000px', margin: '0 auto', padding: '2rem', fontFamily: 'sans-serif' }}>
-      <h1>Operational Cost Tracker</h1>
+    <div className="app-container">
+      <header className="app-header">
+        <div>
+          <h1>Operational Cost Tracker</h1>
+          <p className="subtitle">Resource usage, operational expenses & revenue ledger</p>
+        </div>
+      </header>
 
-      {error && <p style={{ color: 'red', background: '#fee2e2', padding: '0.75rem' }}>{error}</p>}
+      {error && <div className="alert-error">{error}</div>}
 
       {loading ? (
-        <p>Loading data from MySQL database...</p>
+        <p className="loading-text">Loading data from MySQL database...</p>
       ) : (
         <>
           {/* KPI Summary Cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '1rem', marginBottom: '2rem' }}>
-            <div style={{ padding: '1rem', border: '1px solid #ccc', borderRadius: '8px' }}>
-              <div>Total Income</div>
-              <strong style={{ color: 'green', fontSize: '1.25rem' }}>+{summary.totalIncome.toFixed(2)} PLN</strong>
+          <section className="kpi-grid">
+            <div className="kpi-card income">
+              <span className="kpi-label">Total Income</span>
+              <strong className="kpi-value">+{summary.totalIncome.toFixed(2)} PLN</strong>
             </div>
-            <div style={{ padding: '1rem', border: '1px solid #ccc', borderRadius: '8px' }}>
-              <div>Total Expenses</div>
-              <strong style={{ color: 'crimson', fontSize: '1.25rem' }}>-{summary.totalExpense.toFixed(2)} PLN</strong>
+
+            <div className="kpi-card expense">
+              <span className="kpi-label">Total Expenses</span>
+              <strong className="kpi-value">-{summary.totalExpense.toFixed(2)} PLN</strong>
             </div>
-            <div style={{ padding: '1rem', border: '1px solid #ccc', borderRadius: '8px' }}>
-              <div>Net Balance</div>
-              <strong style={{ fontSize: '1.25rem' }}>
-                {summary.netBalance >= 0 ? '+' : ''}{summary.netBalance.toFixed(2)} PLN
+
+            <div className={`kpi-card balance ${summary.netBalance >= 0 ? 'positive' : 'negative'}`}>
+              <span className="kpi-label">Net Balance</span>
+              <strong className="kpi-value">
+                {summary.netBalance >= 0 ? '+' : ''}
+                {summary.netBalance.toFixed(2)} PLN
               </strong>
             </div>
-            <div style={{ padding: '1rem', border: '1px solid #ccc', borderRadius: '8px' }}>
-              <div>Total Resource Usage</div>
-              <strong style={{ fontSize: '1.25rem' }}>{summary.totalQuantity.toFixed(2)} units</strong>
-            </div>
-          </div>
 
-          {/* Entry Form */}
-          <form onSubmit={handleAddOperation} style={{ padding: '1.5rem', border: '1px solid #ccc', borderRadius: '8px', marginBottom: '2rem' }}>
+            <div className="kpi-card neutral">
+              <span className="kpi-label">Resource Usage (Filtered)</span>
+              <strong className="kpi-value">{summary.totalQuantity.toFixed(2)} units</strong>
+            </div>
+          </section>
+
+          {/* Add Operation Form */}
+          <section className="card">
             <h2>Add New Operation</h2>
+            <form onSubmit={handleAddOperation} className="operation-form">
+              <div className="form-row three-cols">
+                <div className="form-group">
+                  <label>Season</label>
+                  <select value={season} onChange={(e) => setSeason(e.target.value)}>
+                    <option value="2025">2025</option>
+                    <option value="2026">2026</option>
+                  </select>
+                </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem', marginBottom: '1rem' }}>
-              <div>
-                <label>Season:</label><br />
-                <select value={season} onChange={(e) => setSeason(e.target.value)} style={{ width: '100%', padding: '0.4rem' }}>
-                  <option value="2025">2025</option>
-                  <option value="2026">2026</option>
-                </select>
+                <div className="form-group">
+                  <label>Type</label>
+                  <select value={type} onChange={(e) => setType(e.target.value)}>
+                    <option value="expense">Expense</option>
+                    <option value="income">Income</option>
+                  </select>
+                </div>
+
+                <div className="form-group">
+                  <label>Category</label>
+                  <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
-              <div>
-                <label>Type:</label><br />
-                <select value={type} onChange={(e) => setType(e.target.value)} style={{ width: '100%', padding: '0.4rem' }}>
-                  <option value="expense">Expense</option>
-                  <option value="income">Income</option>
-                </select>
+              <div className="form-row two-cols-wide">
+                <div className="form-group">
+                  <label>Operation Title</label>
+                  <input
+                    type="text"
+                    placeholder="e.g., Diesel Fuel, Fertilizer, Crop Sale"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label>Date</label>
+                  <input
+                    type="date"
+                    min="2020-01-01"
+                    max="2099-12-31"
+                    value={operationDate}
+                    onChange={(e) => setOperationDate(e.target.value)}
+                    required
+                  />
+                </div>
               </div>
 
-              <div>
-                <label>Category:</label><br />
-                <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} style={{ width: '100%', padding: '0.4rem' }}>
-                  {categories.map((cat) => (
-                    <option key={cat.id} value={cat.id}>{cat.name}</option>
-                  ))}
-                </select>
+              <div className="form-row four-cols">
+                <div className="form-group">
+                  <label>Quantity</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    placeholder="0.00"
+                    value={quantity}
+                    onChange={(e) => setQuantity(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label>Unit</label>
+                  <select value={unit} onChange={(e) => setUnit(e.target.value)}>
+                    <option value="pcs">pcs</option>
+                    <option value="kg">kg</option>
+                    <option value="l">l</option>
+                    <option value="hrs">hrs</option>
+                  </select>
+                </div>
+
+                <div className="form-group">
+                  <label>Unit Price (PLN)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="0.00"
+                    value={unitPrice}
+                    onChange={(e) => setUnitPrice(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="total-preview">
+                  <span>Calculated Total</span>
+                  <strong>{calculatedTotal} PLN</strong>
+                </div>
               </div>
+
+              <button type="submit" className="btn-primary" disabled={submitting}>
+                {submitting ? 'Saving...' : '+ Add Operation'}
+              </button>
+            </form>
+          </section>
+
+          {/* Filter Panel & Records Table */}
+          <section className="card">
+            <div className="table-header">
+              <h2>Operations Ledger ({filteredOperations.length})</h2>
+              <button type="button" className="btn-secondary" onClick={resetFilters}>
+                Reset Filters
+              </button>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
-              <div>
-                <label>Operation Title:</label><br />
-                <input
-                  type="text"
-                  placeholder="e.g., Diesel Fuel, Fertilizer, Crop Sale"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  required
-                  style={{ width: '100%', padding: '0.4rem' }}
-                />
-              </div>
+            <div className="filters-grid">
+              <input
+                type="text"
+                placeholder="Search by title..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
 
-              <div>
-                <label>Date:</label><br />
-                <input
-                  type="date"
-                  value={operationDate}
-                  onChange={(e) => setOperationDate(e.target.value)}
-                  required
-                  style={{ width: '100%', padding: '0.4rem' }}
-                />
-              </div>
+              <select value={filterSeason} onChange={(e) => setFilterSeason(e.target.value)}>
+                <option value="ALL">All Seasons</option>
+                <option value="2025">Season 2025</option>
+                <option value="2026">Season 2026</option>
+              </select>
+
+              <select value={filterType} onChange={(e) => setFilterType(e.target.value)}>
+                <option value="ALL">All Types</option>
+                <option value="expense">Expenses Only</option>
+                <option value="income">Income Only</option>
+              </select>
+
+              <select value={filterCategory} onChange={(e) => setFilterCategory(e.target.value)}>
+                <option value="ALL">All Categories</option>
+                {categories.map((cat) => (
+                  <option key={cat.id} value={String(cat.id)}>
+                    {cat.name}
+                  </option>
+                ))}
+              </select>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '1rem', alignItems: 'end' }}>
-              <div>
-                <label>Quantity:</label><br />
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  placeholder="0.00"
-                  value={quantity}
-                  onChange={(e) => setQuantity(e.target.value)}
-                  required
-                  style={{ width: '100%', padding: '0.4rem' }}
-                />
-              </div>
-
-              <div>
-                <label>Unit:</label><br />
-                <select value={unit} onChange={(e) => setUnit(e.target.value)} style={{ width: '100%', padding: '0.4rem' }}>
-                  <option value="pcs">pcs</option>
-                  <option value="kg">kg</option>
-                  <option value="l">l</option>
-                  <option value="hrs">hrs</option>
-                </select>
-              </div>
-
-              <div>
-                <label>Unit Price (PLN):</label><br />
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="0.00"
-                  value={unitPrice}
-                  onChange={(e) => setUnitPrice(e.target.value)}
-                  required
-                  style={{ width: '100%', padding: '0.4rem' }}
-                />
-              </div>
-
-              <div style={{ padding: '0.4rem', background: '#f3f4f6', borderRadius: '4px', textAlign: 'right' }}>
-                <small>Calculated Total:</small><br />
-                <strong>{calculatedTotal} PLN</strong>
-              </div>
+            <div className="table-wrapper">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Season</th>
+                    <th>Type</th>
+                    <th>Title</th>
+                    <th>Category</th>
+                    <th className="num">Quantity</th>
+                    <th className="num">Unit Price</th>
+                    <th className="num">Total Amount</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredOperations.length === 0 ? (
+                    <tr>
+                      <td colSpan="9" className="empty-state">
+                        No operations match the selected filters.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredOperations.map((op) => (
+                      <tr key={op.id}>
+                        <td>{op.operation_date}</td>
+                        <td>{op.season}</td>
+                        <td>
+                          <span className={`badge ${op.type}`}>
+                            {op.type === 'income' ? 'Income' : 'Expense'}
+                          </span>
+                        </td>
+                        <td className="title-cell">{op.title}</td>
+                        <td>{op.category_name}</td>
+                        <td className="num">
+                          {Number(op.quantity).toFixed(2)} {op.unit}
+                        </td>
+                        <td className="num">{Number(op.unit_price).toFixed(2)} PLN</td>
+                        <td className={`num amount ${op.type}`}>
+                          {op.type === 'income' ? '+' : '-'}
+                          {Number(op.total_amount).toFixed(2)} PLN
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="btn-delete"
+                            onClick={() => handleDeleteOperation(op.id)}
+                            title="Delete operation"
+                          >
+                            Delete
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
             </div>
-
-            <button
-              type="submit"
-              disabled={submitting}
-              style={{ marginTop: '1rem', padding: '0.6rem 1.2rem', cursor: 'pointer' }}
-            >
-              {submitting ? 'Saving...' : 'Add Operation'}
-            </button>
-          </form>
-
-          <p>Total records in state: <strong>{operations.length}</strong></p>
+          </section>
         </>
       )}
     </div>
